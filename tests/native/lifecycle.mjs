@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // L2：真宿主 + 真原生 plugin manager 的生命周期验收。
 //
-// 它不做任何模拟——`test-support/native-lifecycle-harness.mjs` 由 Electron 的 node 模式启动，
+// 它不做任何模拟——`tests/support/native-lifecycle-harness.mjs` 由 Electron 的 node 模式启动，
 // import 的是 app.asar 里的真实宿主，停用/启用走的是真实 `pluginManager.setPluginEnabled`。
 //
 // 前置（缺一项就报 NOT_RUN_BY_ENV 并以非 0 退出——退出码 0 的 skip 不算通过）：
@@ -14,7 +14,7 @@
 //
 // 也可以直接跑 harness 自己看细节：
 //   ELECTRON_RUN_AS_NODE=1 LC_NATIVE_HOME=… LC_DSH_MODULES=… LC_PLUGIN_DIR=… \
-//     "$LC_DSH_APP" test-support/native-lifecycle-harness.mjs
+//     "$LC_DSH_APP" tests/support/native-lifecycle-harness.mjs
 import {spawn} from 'node:child_process';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -26,7 +26,7 @@ const APP = process.env.LC_DSH_APP ?? '/Applications/DeepSeek Harness.app/Conten
 const MODULES = process.env.LC_DSH_MODULES
   ?? '/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/';
 const HOME = process.env.LC_NATIVE_HOME ?? mkdtempSync(path.join(tmpdir(), 'lc-native-home-'));
-const PLUGIN_DIR = process.env.LC_PLUGIN_DIR ?? import.meta.dirname;
+const PLUGIN_DIR = process.env.LC_PLUGIN_DIR ?? path.resolve(import.meta.dirname, '../..');
 const PORT = process.env.LC_NATIVE_PORT ?? '62311';
 
 const missing = [];
@@ -40,7 +40,7 @@ if (missing.length > 0 && process.env.LC_NATIVE_ALLOW_SKIP !== '1') {
 
 function runHarness() {
   return new Promise((resolve) => {
-    const child = spawn(APP, [path.join(import.meta.dirname, 'test-support', 'native-lifecycle-harness.mjs')], {
+    const child = spawn(APP, [path.join(import.meta.dirname, '../support/native-lifecycle-harness.mjs')], {
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',

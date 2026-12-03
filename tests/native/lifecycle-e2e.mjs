@@ -4,7 +4,7 @@
 //   create → 写入用户文件 → 原生停用 → 会话回到「未分组」（不再被任何 workspace 认领）
 //          → 目录/文件/会话日志原样 → 重新启用 → 挂回同一个房间
 //
-// 与 `check-lifecycle-native.mjs` 的区别：native 那一层断言的是账本与登记的条件语义；
+// 与 `lifecycle.mjs` 的区别：native 那一层断言的是账本与登记的条件语义；
 // 这一层断言的是**用户看到的结果**——会话确实不再属于任何工作区、文件一个字节没动、
 // 重新启用后仍然是同一批会话。它跑在真宿主上但不开浏览器；浏览器点击路径的证据在
 // RUN-20261107-0410/evidence/gui/GUI-RUN.md（停用 → 未分组 → 继续聊天 → 启用恢复 → 重启保号）。
@@ -21,7 +21,7 @@ const APP = process.env.LC_DSH_APP ?? '/Applications/DeepSeek Harness.app/Conten
 const MODULES = process.env.LC_DSH_MODULES
   ?? '/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/';
 const HOME = process.env.LC_NATIVE_HOME ?? mkdtempSync(path.join(tmpdir(), 'lc-e2e-home-'));
-const PLUGIN_DIR = process.env.LC_PLUGIN_DIR ?? import.meta.dirname;
+const PLUGIN_DIR = process.env.LC_PLUGIN_DIR ?? path.resolve(import.meta.dirname, '../..');
 const PORT = process.env.LC_NATIVE_PORT ?? '62313';
 
 const missing = [];
@@ -34,7 +34,7 @@ if (missing.length > 0 && process.env.LC_NATIVE_ALLOW_SKIP !== '1') {
 
 function runHarness() {
   return new Promise((resolve) => {
-    const child = spawn(APP, [path.join(import.meta.dirname, 'test-support', 'native-lifecycle-harness.mjs')], {
+    const child = spawn(APP, [path.join(import.meta.dirname, '../support/native-lifecycle-harness.mjs')], {
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',

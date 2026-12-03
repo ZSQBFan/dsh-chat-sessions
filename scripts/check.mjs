@@ -5,7 +5,7 @@
  * Verifies the manifest, the exported resources, the patch shape and JS syntax —
  * without installing anything and without touching the profile.
  *
- *   node check.mjs
+ *   npm run check
  *
  * Exit code 0 = skeleton is installable; 1 = a check failed.
  */
@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = dirname(fileURLToPath(import.meta.url));
+const root = fileURLToPath(new URL('../', import.meta.url));
 const failures = [];
 const notes = [];
 
@@ -152,7 +152,7 @@ if (hostSource.includes('ensureMaterialized')) {
 }
 
 try {
-  const host = await import(new URL('./index.js', import.meta.url).href);
+  const host = await import(new URL('../index.js', import.meta.url).href);
   if (host.name !== 'chat-sessions') fail(`index.js exports name ${JSON.stringify(host.name)}`);
   else ok('index.js exports name chat-sessions');
   if (typeof host.apply !== 'function') fail('index.js does not export apply() as a function');
@@ -360,7 +360,7 @@ try {
 
    /**
    * Legacy room-rank diagnostics. Actual per-session activity ordering is
-   * exercised by check-header.mjs and the real-browser activity fixture.
+   * exercised by tests/header.test.mjs and the real-browser activity fixture.
    */
   if (!hostSource.includes("ctx.workspaceRegistry.pinnedSessionIds")) {
     fail('status must read the registry pin set, or a pinned standalone room cannot be ranked');
@@ -1033,7 +1033,7 @@ try {
   else fail('hero chip and picker row must render the same standalone glyph');
 }
 
-for (const file of ['index.js', 'client.js', 'links.js', 'gc.js', 'check.mjs']) {
+for (const file of ['index.js', 'client.js', 'links.js', 'gc.js', 'scripts/check.mjs']) {
   try {
     execFileSync(process.execPath, ['--check', join(root, file)], { stdio: 'pipe' });
     ok(`${file} syntax`);

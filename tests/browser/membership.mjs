@@ -1,4 +1,4 @@
-// Real Chromium regression: node check-membership-browser.mjs, then open the printed URL.
+// Real Chromium regression: node tests/browser/membership.mjs, then open the printed URL.
 // No browser automation/dependencies: real DOM, MutationObserver, WAAPI, and shipped AnimatedRows.
 // ?negative=1 changes only the new moved expression back to its pre-fix form.
 import { createServer } from 'node:http';
@@ -11,7 +11,7 @@ const nativePath = process.env.HARNESS_ROWS_SOURCE || process.env.DSH_NATIVE_WOR
 const movedExpression = 'const moved = previous - rowTop(row) + scroll - (priorPlacement?.scrollTop ?? scroll);';
 
 export function pluginSource(negative = false) {
-  let source = readFileSync(new URL('./client.js', import.meta.url), 'utf8');
+  let source = readFileSync(new URL('../../client.js', import.meta.url), 'utf8');
   const sourceHash = createHash('sha256').update(source).digest('hex');
   if (negative) {
     if (source.split(movedExpression).length !== 2) throw Error('Negative control requires exactly one current membership moved expression');

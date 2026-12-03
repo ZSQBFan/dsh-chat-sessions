@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 生命周期 L1：真临时目录 + 可控宿主替身（test-support/lifecycle-host.mjs）。
+// 生命周期 L1：真临时目录 + 可控宿主替身（tests/support/lifecycle-host.mjs）。
 //
 // 这里测的是「交接/恢复的语义」，不是私有函数的镜像：
 //   · 显式停用 → 解除登记、目录/文件/会话头原样、未分组可继续；
@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createHost, manifest, readLedgerText } from './test-support/lifecycle-host.mjs';
+import { createHost, manifest, readLedgerText } from './support/lifecycle-host.mjs';
 
 async function sandbox() {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'chat-lifecycle-')));

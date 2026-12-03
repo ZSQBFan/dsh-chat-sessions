@@ -1,11 +1,11 @@
 // Shared, native-independent helpers for the archive tests.
-// Both check-archive.mjs (default suite) and check-archive-native.mjs (opt-in suite) import from here.
+// Shared by the default archive suite and the opt-in native archive suite.
 import { mkdtemp, mkdir, rm, stat, realpath, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { apply } from '../index.js';
-import { linkTarget } from '../links.js';
+import { apply } from '../../index.js';
+import { linkTarget } from '../../links.js';
 
 export async function fixture() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'chat-archive-')));
@@ -65,7 +65,7 @@ export async function fixture() {
 
 export async function clientApi(require = () => ({})) {
   let module;
-  vm.runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), { window: { __ModuleLoader__: { load(value) { module = value; } } }, Map, Set });
+  vm.runInNewContext(await readFile(new URL('../../client.js', import.meta.url), 'utf8'), { window: { __ModuleLoader__: { load(value) { module = value; } } }, Map, Set });
   return module.factory(require);
 }
 

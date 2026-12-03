@@ -1,8 +1,8 @@
-// Real Chromium fixture: node check-fold-browser.mjs, then open the printed URL.
+// Real Chromium fixture: node tests/browser/fold.mjs, then open the printed URL.
 // Serves only synthetic DOM and the current plugin source on loopback.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-const source = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../client.js', import.meta.url), 'utf8')
   .replace('      dictionaries,\n      inject,', '      foldCluster,\n      cancelClusterMotion,\n      dictionaries,\n      inject,');
 const html = `<!doctype html><html data-chat-sessions-flatten><meta charset="utf-8">
 <title>Bottom fold browser regression</title>

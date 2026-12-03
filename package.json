@@ -3,12 +3,12 @@
   "version": "0.2.1",
   "type": "module",
   "scripts": {
-    "check": "node check.mjs",
-    "test": "node --test check-create.mjs check-archive.mjs check-header.mjs check-gc.mjs check-lifecycle-store.mjs check-lifecycle.mjs check-lifecycle-legacy.mjs check-lifecycle-review2.mjs",
-    "test:native": "node --test check-archive-native.mjs",
-    "test:lifecycle": "node --test check-lifecycle.mjs",
-    "test:lifecycle:native": "node --test check-lifecycle-native.mjs",
-    "test:lifecycle:e2e": "node --test check-lifecycle-e2e.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:native": "node --test tests/native/archive.mjs",
+    "test:lifecycle": "node --test tests/lifecycle.test.mjs",
+    "test:lifecycle:native": "node --test tests/native/lifecycle.mjs",
+    "test:lifecycle:e2e": "node --test tests/native/lifecycle-e2e.mjs",
     "verify": "npm run check && npm test"
   },
   "description": "Create a chat with its own workspace in one click, so everyday questions and small tasks can start without manually choosing a project directory.",
@@ -55,12 +55,12 @@
     "docs/CONFIGURATION.en.md",
     "CHANGELOG.md",
     "lifecycle/*.js",
-    "check-lifecycle.mjs",
-    "check-lifecycle-store.mjs",
-    "check-lifecycle-legacy.mjs",
-    "check-lifecycle-native.mjs",
-    "check-lifecycle-e2e.mjs",
-    "test-support/*.mjs"
+    "tests/lifecycle.test.mjs",
+    "tests/lifecycle-store.test.mjs",
+    "tests/lifecycle-legacy.test.mjs",
+    "tests/native/lifecycle.mjs",
+    "tests/native/lifecycle-e2e.mjs",
+    "tests/support/*.mjs"
   ],
   "dsh": {
     "bundle": {

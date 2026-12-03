@@ -108,9 +108,11 @@
 - `npm run test:native`：原生侧栏投影契约，需本机已安装 DSH，并用 `DSH_NATIVE_WORKSPACE_CLIENT` 指向它的 `@deepseek-ai/dsh-client-ui-workspace/lib/client.js`。
 - `npm run test:lifecycle:native` / `npm run test:lifecycle:e2e`：隔离真实宿主的服务级生命周期测试；后者不含浏览器。
 
-完整独立验收见[测试手册](docs/testing/20261108/TEST-PLAN.md)，交给另一会话可使用[DeepSeek V4.1 Flash 执行 prompt](docs/testing/20261108/AGENT-PROMPT.md)。
+2026-11-08 的验收基线及当时的路径见[测试手册](docs/testing/20261108/TEST-PLAN.md)和[执行 prompt](docs/testing/20261108/AGENT-PROMPT.md)。
 
-`check-*-browser.mjs` 是需要用浏览器手动打开的夹具，不包含在 `npm test` 内；其中成员位移夹具也需设置 `DSH_NATIVE_WORKSPACE_CLIENT`（或 `HARNESS_ROWS_SOURCE`）。CI 配置见 `.github/workflows/ci.yml`。
+日常运行 `npm run verify`。新增默认测试放在 `tests/*.test.mjs`，共享夹具放在 `tests/support/`，需宿主的测试放在 `tests/native/`。包检查入口是 `scripts/check.mjs`。
+
+从仓库根目录运行 `node tests/browser/activity.mjs`、`node tests/browser/fold.mjs` 或 `node tests/browser/membership.mjs`，再用浏览器打开脚本打印的地址。成员位移夹具还需设置 `DSH_NATIVE_WORKSPACE_CLIENT` 或 `HARNESS_ROWS_SOURCE`。
 
 </details>
 

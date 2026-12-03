@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 真宿主 L2 harness：在隔离 DSH_HOME + 隔离 profile 里装本仓库，走原生 plugin manager 停用/启用。
 //
-// 由 `check-lifecycle-native.mjs` 用 Electron 的 node 模式启动（app 二进制 + ELECTRON_RUN_AS_NODE），
+// 由 `tests/native/lifecycle.mjs` 用 Electron 的 node 模式启动（app 二进制 + ELECTRON_RUN_AS_NODE），
 // 因为宿主代码在 app.asar 里，只有 app 自带的 node 能 import。
 //
 // 环境变量：
@@ -23,7 +23,7 @@ if (!HOME || !MODULES) {
   process.exit(2);
 }
 const PORT = process.env.LC_NATIVE_PORT ?? '62311';
-const PLUGIN_DIR = process.env.LC_PLUGIN_DIR ?? process.cwd();
+const PLUGIN_DIR = process.env.LC_PLUGIN_DIR ?? path.resolve(import.meta.dirname, '../..');
 process.env.DSH_HOME = HOME;
 process.env.DSH_AGENTS_HOME = path.join(HOME, 'agents');
 process.env.DSH_TELEMETRY_DISABLED = '1';

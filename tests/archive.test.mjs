@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, rm, stat, realpath, writeFile, readFile, symlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { archiveRoomLink, restoreRoomLink, tidyLinks } from './links.js';
-import { fixture, clientApi } from './test-support/archive-fixture.mjs';
+import { archiveRoomLink, restoreRoomLink, tidyLinks } from '../links.js';
+import { fixture, clientApi } from './support/archive-fixture.mjs';
 
 test('native archive keeps workspace membership; single unarchive restores same identity over three rounds',async()=>{
  const f=await fixture();try{

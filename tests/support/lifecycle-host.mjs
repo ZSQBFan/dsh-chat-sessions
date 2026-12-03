@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, readlink, realpath, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { apply } from '../index.js';
+import { apply } from '../../index.js';
 
 /**
  * @param {{home: string, root: string, config?: object}} options

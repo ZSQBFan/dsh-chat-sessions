@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 const baseline = process.env.ACTIVITY_BASELINE;
 const out = resolve('evidence/activity-sort-20261103');
 mkdirSync(out, { recursive: true });
-const sources = { current: readFileSync(new URL('./client.js', import.meta.url), 'utf8') };
+const sources = { current: readFileSync(new URL('../../client.js', import.meta.url), 'utf8') };
 if (baseline) sources.baseline = readFileSync(baseline, 'utf8');
 function browserSuite() {
   const api = window.activityApi;

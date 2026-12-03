@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { apply } from './index.js';
+import { apply } from '../index.js';
 
 async function fixture(options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'chat-sessions-create-'));

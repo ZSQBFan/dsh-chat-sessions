@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lstat, stat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fixture } from './test-support/archive-fixture.mjs';
+import { fixture } from './support/archive-fixture.mjs';
 
 // Draft text and selection live in the browser. The host sees the same message-free
 // log for an untouched composer and for one with an unsent draft, so both must survive.

@@ -5,7 +5,7 @@
  * 行为，实现被改坏时必须变红。F05 与 F08 需要故障注入：前者用真子进程 + 同步阻塞
  * 事件循环让租约过期，后者只在目录 FileHandle 上注入 sync 错误。
  *
- * 运行：node --test check-lifecycle-store.mjs
+ * 运行：node --test tests/lifecycle-store.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,8 +27,8 @@ import {
   roomTransition,
   scopeIdentity,
   summarizeRooms,
-} from './lifecycle/model.js';
-import { LedgerStore, LedgerWriteError, LockHeldError, ledgerDirectory } from './lifecycle/store.js';
+} from '../lifecycle/model.js';
+import { LedgerStore, LedgerWriteError, LockHeldError, ledgerDirectory } from '../lifecycle/store.js';
 
 const NOW = Date.UTC(2026, 10, 7, 0, 0, 0);
 const LEDGER_SEGMENTS = ['storages', 'dsh-chat-sessions-lifecycle'];

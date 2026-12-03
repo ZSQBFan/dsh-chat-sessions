@@ -6,7 +6,7 @@
  * docs/lifecycle/01-DESIGN.md §8.2 或 04-IMPLEMENTATION-CONTRACT.md 的一条可观察行为，
  * 实现被改坏时必须变红（汇报里附注入缺陷清单）。
  *
- * 运行：node --test check-lifecycle-legacy.mjs
+ * 运行：node --test tests/lifecycle-legacy.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,9 +21,9 @@ import {
   LEGACY_REASON,
   auditLegacyRooms,
   legacyRoomDraft,
-} from './lifecycle/legacy.js';
-import { scopeIdentity } from './lifecycle/model.js';
-import { LedgerStore } from './lifecycle/store.js';
+} from '../lifecycle/legacy.js';
+import { scopeIdentity } from '../lifecycle/model.js';
+import { LedgerStore } from '../lifecycle/store.js';
 
 const NOW = Date.UTC(2026, 10, 7, 0, 0, 0);
 const OWNER = 'session-11111111-1111-4111-8111-111111111111';

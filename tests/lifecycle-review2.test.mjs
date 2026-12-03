@@ -14,10 +14,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { ELIGIBILITY, PROCESS_STATE, ROOM_STATE } from './lifecycle/model.js';
-import { LedgerStore } from './lifecycle/store.js';
-import { LifecycleCoordinator } from './lifecycle/coordinator.js';
-import { createHost } from './test-support/lifecycle-host.mjs';
+import { ELIGIBILITY, PROCESS_STATE, ROOM_STATE } from '../lifecycle/model.js';
+import { LedgerStore } from '../lifecycle/store.js';
+import { LifecycleCoordinator } from '../lifecycle/coordinator.js';
+import { createHost } from './support/lifecycle-host.mjs';
 
 async function sandbox() {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'chat-lifecycle-r2-')));

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 // Reuse the declared dev dependency; resolve it through the normal package lookup.
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const source = readFileSync(new URL('./client.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 const HEADER = 'data-chat-sessions-cluster-header';
 const ACTION = 'data-chat-sessions-cluster-new';
 const COLLAPSED = 'data-chat-sessions-cluster-collapsed';

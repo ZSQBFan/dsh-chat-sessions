@@ -6,7 +6,7 @@ import { writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
-import { fixture, clientApi, rowIds } from './test-support/archive-fixture.mjs';
+import { fixture, clientApi, rowIds } from '../support/archive-fixture.mjs';
 
 const nativePath = process.env.DSH_NATIVE_WORKSPACE_CLIENT;
 if (!nativePath) {
