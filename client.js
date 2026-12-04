@@ -1069,8 +1069,19 @@ window.__ModuleLoader__.load({
       return { capture, reconcile, owns: animation => animations.has(animation), reset() { clear(); layout = null; snapshot = null; } };
     }
 
-    // CSS-only cluster folding is invisible to React's row diff. Reveal/retract the
-    // cluster from its header edge; surviving rows still use the native 200ms FLIP.
+    function clippingViewport(element) {
+      for (let node = element; node && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowY} ${style.overflow}`)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width && rect.height) return rect;
+      }
+      return null;
+    }
+
+    // CSS-only folding is invisible to the native row diff. Match its independent
+    // opacity and layout clocks for title toggles.
+    const FOLD_FADE_MS = 100;
     const clusterMotions = new WeakMap();
     function cancelClusterMotion(container) {
       const motion = clusterMotions.get(container);
@@ -1086,19 +1097,19 @@ window.__ModuleLoader__.load({
       const selector = `[data-row-key], [${CLUSTER_HEADER_ATTRIBUTE}]`;
       const read = () => new Map([...container.querySelectorAll(selector)].flatMap((element) => {
         const rect = element.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0 || getComputedStyle(element).display === 'none') return [];
-        return [[element, { rect, opacity: Number(getComputedStyle(element).opacity || 1), clipPath: getComputedStyle(element).clipPath }]];
+        if (rect.width === 0 || rect.height === 0) return [];
+        const style = getComputedStyle(element);
+        if (style.display === 'none') return [];
+        return [[element, { rect, opacity: Number(style.opacity || 1) }]];
       }));
       const allowed = animate && glideEnabled && glideMotionMode !== 'off'
         && (glideMotionMode === 'force' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true)
         && typeof container.animate === 'function';
       const before = allowed ? read() : new Map();
-      const interruptedFrames = new Map();
-      for (const [element, clone] of clusterMotions.get(container)?.exits ?? []) {
-        const style = getComputedStyle(clone);
-        if (style.clipPath && style.clipPath !== 'none') {
-          interruptedFrames.set(element, { clipPath: style.clipPath, opacity: Number(style.opacity || 1) });
-        }
+      const viewport = allowed && collapsed ? clippingViewport(container) ?? container.getBoundingClientRect() : null;
+      const interruptedOpacity = new Map();
+      if (allowed) for (const [element, clone] of clusterMotions.get(container)?.exits ?? []) {
+        if (clone.isConnected) interruptedOpacity.set(element, Number(getComputedStyle(clone).opacity || 1));
       }
       cancelClusterMotion(container);
       for (const [key, motion] of rowMotions) {
@@ -1112,16 +1123,6 @@ window.__ModuleLoader__.load({
       lastRowCount = -1;
       if (!allowed) return;
       const after = read();
-      const header = container.querySelector(`[${CLUSTER_HEADER_ATTRIBUTE}]`);
-      const expanded = collapsed ? before : after;
-      const anchor = expanded.get(header)?.rect.bottom ?? header?.getBoundingClientRect().bottom ?? 0;
-      const isClusterRow = (element) => element.matches('[data-row-key^="session:"]')
-        && element.closest(`[${GROUP_ATTRIBUTE}]`) !== null;
-      const clusterRows = [...expanded].filter(([element]) => isClusterRow(element));
-      const edge = Math.max(anchor, ...clusterRows.map(([, row]) => row.rect.bottom));
-      // Negative bottom insets let every row share the same moving reveal edge.
-      // Using 0 for every endpoint would reveal each row separately at the same time.
-      const clipAt = (row, boundary) => `inset(0px 0px ${row.rect.bottom - boundary}px 0px)`;
       const motion = { animations: new Set(), overlay: null, exits: new Map() };
       clusterMotions.set(container, motion);
       const move = (element, frames, duration, exit = false) => {
@@ -1141,12 +1142,7 @@ window.__ModuleLoader__.load({
       for (const [element, row] of after) {
         const previous = before.get(element);
         if (!previous) {
-          if (isClusterRow(element)) {
-            move(element, [
-              { clipPath: interruptedFrames.get(element)?.clipPath ?? clipAt(row, anchor), opacity: interruptedFrames.get(element)?.opacity ?? 0 },
-              { clipPath: clipAt(row, edge), opacity: 1 },
-            ], GLIDE_MS);
-          } else move(element, [{ opacity: 0 }, { opacity: 1 }], 100);
+          move(element, [{ opacity: interruptedOpacity.get(element) ?? 0 }, { opacity: 1 }], FOLD_FADE_MS);
           continue;
         }
         const dx = previous.rect.left - row.rect.left;
@@ -1156,20 +1152,20 @@ window.__ModuleLoader__.load({
         }
       }
       for (const [element, row] of before) {
-        if (after.has(element)) continue;
+        if (!viewport || after.has(element)) continue;
         if (!motion.overlay) {
-          const viewport = container.getBoundingClientRect();
           const overlay = document.createElement('div');
           overlay.setAttribute('data-chat-sessions-fold-exits', '');
           overlay.setAttribute('aria-hidden', 'true');
           overlay.inert = true;
+          // The list can shrink and clamp its scroll during the layout change.
+          // Keep the fading copies in the pre-fold viewport outside that scroller.
           Object.assign(overlay.style, { position: 'fixed', left: `${viewport.left}px`, top: `${viewport.top}px`,
             width: `${viewport.width}px`, height: `${viewport.height}px`, contain: 'strict', pointerEvents: 'none',
             overflow: 'clip', zIndex: '5' });
-          (container.parentElement ?? container).appendChild(overlay);
+          document.body.appendChild(overlay);
           motion.overlay = overlay;
         }
-        const origin = motion.overlay.getBoundingClientRect();
         const clone = element.cloneNode(true);
         clone.removeAttribute('data-row-key');
         for (const node of clone.querySelectorAll('[data-row-key], [id]')) {
@@ -1178,16 +1174,17 @@ window.__ModuleLoader__.load({
         }
         clone.removeAttribute('id');
         clone.inert = true;
-        clone.style.setProperty('--dsh-workspace-indent', getComputedStyle(element).getPropertyValue('--dsh-workspace-indent'));
-        Object.assign(clone.style, { position: 'absolute', margin: '0', transform: 'none', boxSizing: 'border-box', left: `${row.rect.left - origin.left}px`, top: `${row.rect.top - origin.top}px`, width: `${row.rect.width}px`, height: `${row.rect.height}px` });
+        const style = getComputedStyle(element);
+        // Like the native drag preview, a row outside the sidebar needs its layout tokens.
+        for (const property of ['--dsh-workspace-indent', '--dsh-sidebar-row-padding', '--dsh-sidebar-label-gap', '--dsh-sidebar-paint-inset']) {
+          clone.style.setProperty(property, style.getPropertyValue(property));
+        }
+        Object.assign(clone.style, { position: 'absolute', margin: '0', transform: 'none', boxSizing: 'border-box',
+          left: `${row.rect.left - viewport.left}px`, top: `${row.rect.top - viewport.top}px`,
+          width: `${row.rect.width}px`, height: `${row.rect.height}px`, font: style.font, color: style.color });
         motion.overlay.appendChild(clone);
-        if (isClusterRow(element)) {
-          motion.exits.set(element, clone);
-          move(clone, [
-            { clipPath: row.clipPath && row.clipPath !== 'none' ? row.clipPath : clipAt(row, edge), opacity: row.opacity },
-            { clipPath: clipAt(row, anchor), opacity: 0 },
-          ], GLIDE_MS, true);
-        } else move(clone, [{ opacity: row.opacity }, { opacity: 0 }], 100, true);
+        motion.exits.set(element, clone);
+        move(clone, [{ opacity: row.opacity }, { opacity: 0 }], FOLD_FADE_MS, true);
       }
       if (motion.animations.size === 0) clusterMotions.delete(container);
     }
@@ -1765,18 +1762,8 @@ window.__ModuleLoader__.load({
         // transition. A root cluster stays root when unrelated workspaces form a tree.
         const modeRows = movable.filter(row => !row.hasAttribute(CLUSTER_HEADER_ATTRIBUTE));
         const modeHeader = firstContainer?.querySelector(`:scope > [${CLUSTER_HEADER_ATTRIBUTE}]`) ?? null;
-        const modeViewport = () => {
-          let node = firstContainer ?? document.querySelector('[data-row-key^="workspace:"]')?.parentElement;
-          while (node && node !== document.body) {
-            const style = getComputedStyle(node);
-            if (/(auto|scroll|hidden|clip)/.test(`${style.overflowY} ${style.overflow}`)) {
-              const rect = node.getBoundingClientRect();
-              if (rect.width && rect.height) return rect;
-            }
-            node = node.parentElement;
-          }
-          return firstContainer?.getBoundingClientRect() ?? null;
-        };
+        const modeViewport = () => clippingViewport(firstContainer ?? document.querySelector('[data-row-key^="workspace:"]')?.parentElement)
+          ?? firstContainer?.getBoundingClientRect() ?? null;
         const modeAnchor = (session) => {
           if (!clusterNested) return modeHeader?.getBoundingClientRect().bottom ?? 0;
           const group = session.closest(`[${GROUP_ATTRIBUTE}]`);

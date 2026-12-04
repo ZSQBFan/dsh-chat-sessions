@@ -722,7 +722,7 @@ test('header CSS keeps native sizing and exposes the only action on hover or foc
   f.dom.window.close();
 });
 
-test('cluster fold reveals from the header in 200ms and cleans interrupted exits', () => {
+test('manual cluster fold fades full rows for 100ms and glides peers for 200ms', () => {
   const f = fixture();
   const doc = f.dom.window.document;
   const group = doc.querySelector('#workspace');
@@ -748,12 +748,10 @@ test('cluster fold reveals from the header in 200ms and cleans interrupted exits
   f.paint();
   const header = f.container.querySelector(`[${HEADER}]`);
   header.click();
-  const exit = calls.find((call) => call.frames.at(-1).clipPath);
-  assert.ok(exit, 'collapse retracts content toward the header');
-  assert.equal(exit.options.duration, 200);
-  assert.equal(exit.frames.at(-1).clipPath, 'inset(0px 0px 34px 0px)');
-  assert.equal(exit.frames[0].opacity, 1);
-  assert.equal(exit.frames.at(-1).opacity, 0, 'fade-out shares the retraction animation');
+  const exit = calls.find((call) => call.element.closest('[data-chat-sessions-fold-exits]'));
+  assert.ok(exit, 'collapse retains a full-size exit row for the fade');
+  assert.equal(exit.options.duration, 100);
+  assert.deepEqual(structuredClone(exit.frames), [{ opacity: 1 }, { opacity: 0 }]);
   assert.equal(exit.options.easing, 'ease-out');
   const glide = calls.find((call) => call.element === survivor);
   assert.equal(glide.options.duration, 200);
@@ -772,18 +770,17 @@ test('cluster fold reveals from the header in 200ms and cleans interrupted exits
   header.click();
   assert.equal(exit.animation.cancelled, true, 'rapid reversal cancels previous exit');
   assert.equal(exit.element.isConnected, false);
-  const enter = calls.find((call) => call.element === row && call.frames[0].clipPath);
-  assert.ok(enter, 'expand reveals real rows from the header edge');
-  assert.equal(enter.options.duration, 200);
-  assert.equal(enter.frames[0].clipPath, 'inset(0px 0px 34px 0px)');
-  assert.equal(enter.frames.at(-1).clipPath, 'inset(0px 0px 0px 0px)');
-  assert.equal(enter.frames.at(-1).opacity, 1);
+  const enter = calls.find((call) => call.element === row);
+  assert.ok(enter, 'expand fades the real row in place');
+  assert.equal(enter.options.duration, 100);
+  assert.equal(enter.options.easing, 'ease-out');
+  assert.deepEqual(structuredClone(enter.frames), [{ opacity: 1 }, { opacity: 1 }]);
   enter.animation.onfinish();
   assert.equal(enter.animation.cancelled, true);
   f.dom.window.close();
 });
 
-test('multi-row reveal shares one header boundary and resumes interrupted clipping', () => {
+test('multi-row fade resumes current opacity in both directions', () => {
   const f = fixture();
   const doc = f.dom.window.document;
   const style = doc.createElement('style');
@@ -812,29 +809,21 @@ test('multi-row reveal shares one header boundary and resumes interrupted clippi
   f.paint();
   const header = f.container.querySelector(`[${HEADER}]`);
   header.click();
-  const exits = calls.filter((c) => c.frames.at(-1).clipPath);
+  const exits = calls.filter((c) => c.element.closest('[data-chat-sessions-fold-exits]'));
   assert.equal(exits.length, 3);
-  assert.deepEqual(exits.map((c) => c.frames.at(-1).clipPath), [34, 68, 102].map((n) => `inset(0px 0px ${n}px 0px)`));
-  assert.deepEqual(exits.map((c) => c.frames[0].clipPath), [-68, -34, 0].map((n) => `inset(0px 0px ${n}px 0px)`));
-  // Simulate a browser-computed frame halfway through collapse before reversal.
-  exits[0].element.style.clipPath = 'inset(0px 0px 17px 0px)';
+  for (const exit of exits) assert.deepEqual(structuredClone(exit.frames), [{ opacity: 1 }, { opacity: 0 }]);
+  // Simulate the opacity the browser reports partway through the exit.
   exits[0].element.style.opacity = '0.45';
   calls.length = 0;
   header.click();
-  const enter = calls.find((c) => c.element === rows[0]);
-  assert.equal(enter.frames[0].clipPath, 'inset(0px 0px 17px 0px)');
-  assert.equal(enter.frames[0].opacity, 0.45);
-  assert.equal(enter.frames.at(-1).opacity, 1);
+  assert.deepEqual(calls.map((c) => c.frames[0].opacity), [0.45, 1, 1]);
   assert.ok(exits.every((c) => c.animation.cancelled && !c.element.isConnected));
-  // Reverse the in-flight expansion; do not flash a fully revealed row first.
-  rows[0].style.clipPath = 'inset(0px 0px 9px 0px)';
+  // Reverse the in-flight expansion without flashing a fully opaque row.
   rows[0].style.opacity = '0.7';
   calls.length = 0;
   header.click();
-  const reversed = calls.find((c) => c.frames[0].clipPath);
-  assert.equal(reversed.frames[0].clipPath, 'inset(0px 0px 9px 0px)');
-  assert.equal(reversed.frames[0].opacity, 0.7);
-  assert.equal(reversed.frames.at(-1).opacity, 0);
+  const reversed = calls.filter((c) => c.element.closest('[data-chat-sessions-fold-exits]'));
+  assert.deepEqual(structuredClone(reversed[0].frames), [{ opacity: 0.7 }, { opacity: 0 }]);
   f.dom.window.close();
 });
 
