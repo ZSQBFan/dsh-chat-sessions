@@ -1340,6 +1340,170 @@ test('recent activity orders pins internally and promotes ordinary rows only bel
   } finally { f.close(); }
 });
 
+test('the native sort menu switches the standalone cluster between saved drag order and live activity', async () => {
+  const f = motionFixture();
+  const { window } = f.dom;
+  const times = { old: 10, recent: 20, pinned: 5, untouched: 15 };
+  const addRow = (id) => {
+    const group = f.group.cloneNode(true);
+    group.querySelector('[data-row-key^="workspace:"]').dataset.rowKey = `workspace:${id}`;
+    const row = group.querySelector('[data-row-key^="session:"]');
+    row.dataset.rowKey = `session:${id}`;
+    f.container.append(group);
+    f.state.ids.add(id);
+    return row;
+  };
+  const recent = addRow('recent');
+  const pin = addRow('pinned');
+  const untouched = addRow('untouched');
+  pin.innerHTML = '<span class="pinIndicator"></span>';
+  const rows = [f.row, recent, pin, untouched];
+  for (const row of rows) {
+    row.draggable = false;
+    row.getBoundingClientRect = () => ({ top: 100, height: 32 });
+  }
+  let notify;
+  f.state.sessionList = { subscribe(callback) { notify = callback; return () => {}; } };
+  f.state.activityOf = id => times[id];
+  const ordered = () => rows.filter(row => row.isConnected).sort((a, b) => +a.style.order - +b.style.order)
+    .map(row => row.dataset.rowKey.slice(8));
+  const selectMode = async (orderBy) => {
+    const menu = f.doc.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = f.doc.createElement('button');
+    item.setAttribute('role', 'menuitem');
+    menu.append(item);
+    f.doc.body.append(menu);
+    await new Promise(setImmediate);
+    item.onclick = () => {
+      window.localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ orderBy }));
+      menu.remove();
+    };
+    item.click();
+    await new Promise(setImmediate);
+  };
+  const dataTransfer = { setData() {} };
+  const dragEvent = (type, row, clientY = 103) => {
+    const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    row.dispatchEvent(event);
+    return event;
+  };
+  const dropBefore = async (source, target, clientY = 103) => {
+    dragEvent('dragstart', source);
+    assert.equal(dragEvent('dragover', target, clientY).defaultPrevented, true);
+    assert.match(target.getAttribute('data-chat-sessions-drop') ?? '', /^(before|after)$/);
+    dragEvent('drop', target, clientY);
+    dragEvent('dragend', source);
+    await new Promise(setImmediate);
+    assert.equal(target.hasAttribute('data-chat-sessions-drop'), false);
+  };
+  try {
+    f.pass();
+    assert.deepEqual(ordered(), ['pinned', 'recent', 'untouched', 'old']);
+    await selectMode('manual');
+    await dropBefore(f.row, recent);
+    assert.deepEqual(ordered(), ['pinned', 'old', 'recent', 'untouched']);
+    times.untouched = 30;
+    notify();
+    await new Promise(setImmediate);
+    assert.deepEqual(ordered(), ['pinned', 'old', 'recent', 'untouched']);
+
+    // The source stays bound to its native Workspace. Neither cross-partition nor
+    // cross-workspace/project drag handlers may consume an independent-session drag.
+    dragEvent('dragstart', f.row);
+    assert.equal(dragEvent('dragover', pin).defaultPrevented, false);
+    assert.equal(pin.hasAttribute('data-chat-sessions-drop'), false);
+    dragEvent('dragend', f.row);
+    assert.deepEqual(ordered(), ['pinned', 'old', 'recent', 'untouched']);
+    await selectMode('updated');
+    assert.deepEqual(ordered(), ['pinned', 'untouched', 'recent', 'old']);
+    assert.equal(dragEvent('dragstart', f.row).defaultPrevented, true);
+    assert.equal(dragEvent('dragover', recent).defaultPrevented, false);
+    await selectMode('manual');
+    f.pass();
+    assert.deepEqual(ordered(), ['pinned', 'old', 'recent', 'untouched']);
+    await dropBefore(f.row, untouched, 131);
+    assert.deepEqual(ordered(), ['pinned', 'recent', 'untouched', 'old']);
+  } finally { f.close(); }
+});
+
+test('archived standalone rows keep native drag eligibility', () => {
+  const f = motionFixture();
+  const row = f.row;
+  row.className = 'archived';
+  row.draggable = false;
+  const dataTransfer = { setData() {} };
+  try {
+    f.state.clusterView.collapsed = false;
+    f.dom.window.localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ orderBy: 'manual' }));
+    f.pass();
+    assert.equal(row.draggable, false);
+    const event = new f.dom.window.MouseEvent('dragstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    row.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+  } finally { f.close(); }
+});
+
+test('flat list cleanup releases plugin drag state on the existing row', () => {
+  const f = motionFixture();
+  const row = f.row;
+  try {
+    f.dom.window.localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ orderBy: 'manual' }));
+    f.pass();
+    assert.equal(row.draggable, true);
+    f.container.append(row);
+    f.group.remove();
+    f.pass();
+    assert.equal(row.draggable, false);
+  } finally { f.close(); }
+});
+
+test('manual standalone order repaints the pinned partition after a two-pin drag', async () => {
+  const f = motionFixture();
+  const { window } = f.dom;
+  const times = { oldPin: 10, recentPin: 20 };
+  const addPin = (id) => {
+    const group = f.group.cloneNode(true);
+    group.querySelector('[data-row-key^="workspace:"]').dataset.rowKey = `workspace:${id}`;
+    const row = group.querySelector('[data-row-key^="session:"]');
+    row.dataset.rowKey = `session:${id}`;
+    row.innerHTML = '<span class="pinIndicator"></span>';
+    row.draggable = false;
+    row.getBoundingClientRect = () => ({ top: 100, height: 32 });
+    f.container.append(group);
+    f.state.ids.add(id);
+    return row;
+  };
+  const oldPin = addPin('oldPin');
+  const recentPin = addPin('recentPin');
+  f.state.activityOf = id => times[id] ?? 0;
+  const rows = [f.row, oldPin, recentPin];
+  for (const row of rows) row.getBoundingClientRect = () => ({ top: 100, height: 32 });
+  const ordered = () => rows.filter(row => row.isConnected).sort((a, b) => +a.style.order - +b.style.order)
+    .map(row => row.dataset.rowKey.slice(8));
+  const dataTransfer = { setData() {} };
+  const dragEvent = (type, row, clientY = 103) => {
+    const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    row.dispatchEvent(event);
+    return event;
+  };
+  try {
+    f.pass();
+    assert.deepEqual(ordered(), ['recentPin', 'oldPin', 'old']);
+    window.localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ orderBy: 'manual' }));
+    f.pass();
+    dragEvent('dragstart', oldPin);
+    assert.equal(dragEvent('dragover', recentPin).defaultPrevented, true);
+    dragEvent('drop', recentPin);
+    dragEvent('dragend', oldPin);
+    await new Promise(setImmediate);
+    assert.deepEqual(ordered(), ['oldPin', 'recentPin', 'old']);
+  } finally { f.close(); }
+});
+
 test('all pins remain above ordinary activity beyond the eight legacy diagnostic ranks', () => {
   const f = motionFixture();
   try {

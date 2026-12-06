@@ -259,6 +259,9 @@ window.__ModuleLoader__.load({
     /** Flat list ('单列表') has no group sections: standalone sessions are ordinary rows there. */
     const FLAT_ATTRIBUTE = 'data-chat-sessions-flat';
     const STANDALONE_ATTRIBUTE = 'data-chat-sessions-standalone';
+    const STANDALONE_DROP_ATTRIBUTE = 'data-chat-sessions-drop';
+    const WORKSPACE_VIEW_KEY = 'dsh.workspace.view.v5';
+    const STANDALONE_ORDER_KEY = 'dsh.chat-sessions.standalone-order.v1';
     /** Marks a receipt-workspace row (and its group) so the shipped row can be hidden. */
     const OWNED_ROW_ATTRIBUTE = 'data-chat-sessions-owned';
     const OWNED_BUCKET_ATTRIBUTE = 'data-chat-sessions-bucket';
@@ -683,6 +686,10 @@ window.__ModuleLoader__.load({
         // wrapper has no margin box, so restore that spacing on the promoted session row.
         `${gate} [${FLAT_GROUP_ATTRIBUTE}] [data-row-key^="session:"]{margin-top:2px!important}`,
         `${gate} [${GROUP_ATTRIBUTE}] [data-row-key^="session:"]{flex:0 0 auto!important;order:100}`,
+        `${gate} [data-row-key^="session:"][${STANDALONE_DROP_ATTRIBUTE}]{position:relative!important}`,
+        `${gate} [data-row-key^="session:"][${STANDALONE_DROP_ATTRIBUTE}]::after{content:"";position:absolute;z-index:2;left:0;right:0;height:2px;background:var(--dsw-alias-state-business-primary);pointer-events:none}`,
+        `${gate} [data-row-key^="session:"][${STANDALONE_DROP_ATTRIBUTE}="before"]::after{top:-1px}`,
+        `${gate} [data-row-key^="session:"][${STANDALONE_DROP_ATTRIBUTE}="after"]::after{bottom:-1px}`,
         ...PINNED_RANKS.map(
           (rank) =>
             `${gate} [${GROUP_ATTRIBUTE}] [data-row-key^="session:"][${PIN_ATTRIBUTE}="${rank}"]{order:${rank}}`,
@@ -1299,6 +1306,169 @@ window.__ModuleLoader__.load({
      * @param ids workspace ids that are receipts.
      * @returns a stop function.
      */
+    const isArchivedSessionRow = (row) => row?.matches?.('[class*="archived"], [aria-description*="archived" i], [aria-description*="归档"]') === true;
+
+    function createStandaloneOrdering(scheduleEnsure, clusterView) {
+      const readStorage = (key) => {
+        try { return JSON.parse(window.localStorage.getItem(key)); }
+        catch { return null; }
+      };
+      // UiWorkspace does not expose its view store. The native settings menu
+      // writes this snapshot synchronously. Read it without writing native state.
+      const manualSelected = () => readStorage(WORKSPACE_VIEW_KEY)?.orderBy === 'manual';
+      const readOrder = () => {
+        const saved = readStorage(STANDALONE_ORDER_KEY);
+        return Array.isArray(saved) ? [...new Set(saved.filter(id => typeof id === 'string'))] : [];
+      };
+      let savedOrder = readOrder();
+      let manual = false;
+      let members = new Map();
+      let draggedRow = null;
+      let dropRow = null;
+      let activeIds = new Set();
+      const pluginDraggable = new Set();
+      const saveOrder = (order) => {
+        savedOrder = order;
+        try { window.localStorage.setItem(STANDALONE_ORDER_KEY, JSON.stringify(order)); }
+        catch { /* The active marker can still use the in-memory order. */ }
+      };
+      const markDrop = (row, half) => {
+        if (dropRow !== row) dropRow?.removeAttribute(STANDALONE_DROP_ATTRIBUTE);
+        dropRow = row;
+        if (row && row.getAttribute(STANDALONE_DROP_ATTRIBUTE) !== half) row.setAttribute(STANDALONE_DROP_ATTRIBUTE, half);
+      };
+      const endDrag = () => {
+        draggedRow = null;
+        markDrop(null);
+      };
+      const rowOf = (event) => event.target instanceof Element
+        ? event.target.closest('[data-row-key^="session:"]') : null;
+      // Manual mode adds the native draggable affordance to visible session rows.
+      // The actual drop remains local to this flattened receipt cluster.
+      const eligible = (row) => {
+        if (!members.has(row) || !row.isConnected || !activeIds.has(members.get(row).id)) return false;
+        return !isArchivedSessionRow(row) && row.draggable && clusterView?.collapsed !== true;
+      };
+      const onDragStart = (event) => {
+        const row = rowOf(event);
+        if (!members.has(row)) return;
+        event.stopPropagation();
+        if (!manualSelected() || !eligible(row) || !event.dataTransfer || event.target.closest('button, a, input, [role="button"]')) {
+          event.preventDefault();
+          return;
+        }
+        endDrag();
+        draggedRow = row;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-dsh-standalone-session', members.get(row).id);
+      };
+      const targetOf = (event) => {
+        const row = rowOf(event);
+        if (row === draggedRow || !eligible(row) || !eligible(draggedRow)
+          || members.get(row).pinned !== members.get(draggedRow).pinned) return null;
+        return row;
+      };
+      const halfOf = (event, row) => {
+        const { top, height } = row.getBoundingClientRect();
+        return event.clientY < top + height / 2 ? 'before' : 'after';
+      };
+      const onDragOver = (event) => {
+        if (!draggedRow) return;
+        event.stopPropagation();
+        const row = targetOf(event);
+        if (!row) {
+          markDrop(null);
+          return;
+        }
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        markDrop(row, halfOf(event, row));
+      };
+      const onDragLeave = (event) => {
+        if (dropRow && rowOf(event) === dropRow
+          && !(event.relatedTarget instanceof Element && dropRow.contains(event.relatedTarget))) markDrop(null);
+      };
+      const onDrop = (event) => {
+        if (!draggedRow) return;
+        event.stopPropagation();
+        const target = targetOf(event);
+        const source = draggedRow;
+        const half = target ? halfOf(event, target) : null;
+        endDrag();
+        if (!target || !manualSelected()) return;
+        event.preventDefault();
+        const { id, pinned } = members.get(source);
+        const targetId = members.get(target).id;
+        // Replace only visible, eligible slots from this pin partition. A filter
+        // or temporary row unmount must not discard the saved positions of other rows.
+        const movableIds = new Set([...members].filter(([row, entry]) => eligible(row) && entry.pinned === pinned)
+          .map(([, entry]) => entry.id));
+        const next = savedOrder.filter(key => movableIds.has(key) && key !== id);
+        const index = next.indexOf(targetId);
+        if (index === -1 || !savedOrder.includes(id)) return;
+        next.splice(index + (half === 'after' ? 1 : 0), 0, id);
+        let offset = 0;
+        const order = savedOrder.map(key => movableIds.has(key) ? next[offset++] : key);
+        if (order.every((key, i) => key === savedOrder[i])) return;
+        saveOrder(order);
+        scheduleEnsure();
+      };
+      const onStorage = (event) => {
+        if (event.key === STANDALONE_ORDER_KEY) savedOrder = readOrder();
+        if (event.key === STANDALONE_ORDER_KEY || event.key === WORKSPACE_VIEW_KEY) scheduleEnsure();
+      };
+      const onMenuAction = (event) => {
+        if (event.target instanceof Element && event.target.closest('[role="menu"], [role^="menuitem"]')) scheduleEnsure();
+      };
+      const handlers = { dragstart: onDragStart, dragover: onDragOver, dragleave: onDragLeave, drop: onDrop, dragend: endDrag };
+      for (const [type, handler] of Object.entries(handlers)) document.addEventListener(type, handler, true);
+      document.addEventListener('click', onMenuAction, true);
+      document.addEventListener('keydown', onMenuAction, true);
+      window.addEventListener('storage', onStorage);
+      return {
+        modeChanged: () => manual !== manualSelected(),
+        reconcile(rootRows, pins, ordinary) {
+          for (const row of pluginDraggable) {
+            if (!rootRows.has(row) || isArchivedSessionRow(row)) {
+              row.draggable = false;
+              pluginDraggable.delete(row);
+            }
+          }
+          members = rootRows;
+          manual = manualSelected();
+          activeIds = new Set([...pins, ...ordinary]);
+          for (const [row, entry] of members) {
+            if (!activeIds.has(entry.id) || isArchivedSessionRow(row)) continue;
+            if (manual && !row.draggable) {
+              row.draggable = true;
+              pluginDraggable.add(row);
+            } else if (!manual && pluginDraggable.has(row)) {
+              row.draggable = false;
+              pluginDraggable.delete(row);
+            }
+          }
+          if (!manual || !eligible(draggedRow) || (dropRow && !eligible(dropRow))) endDrag();
+          if (!manual || members.size === 0) return;
+          const known = new Set(savedOrder);
+          const newIds = [...pins, ...ordinary].filter(id => !known.has(id));
+          if (newIds.length > 0) saveOrder([...savedOrder, ...newIds]);
+          const rank = new Map(savedOrder.map((id, i) => [id, i]));
+          const compare = (a, b) => rank.get(a) - rank.get(b);
+          pins.sort(compare);
+          ordinary.sort(compare);
+        },
+        dispose() {
+          endDrag();
+          for (const row of pluginDraggable) row.draggable = false;
+          pluginDraggable.clear();
+          for (const [type, handler] of Object.entries(handlers)) document.removeEventListener(type, handler, true);
+          document.removeEventListener('click', onMenuAction, true);
+          document.removeEventListener('keydown', onMenuAction, true);
+          window.removeEventListener('storage', onStorage);
+        },
+      };
+    }
+
     function markReceiptRows(state) {
       if (typeof document === 'undefined' || !document.body) return () => {};
       /** workspaceId -> { pinned, updatedAt }; a Set of ids is still accepted (older callers). */
@@ -1363,6 +1533,7 @@ window.__ModuleLoader__.load({
         const value = state.activityOf?.(id);
         return typeof value === 'number' && Number.isFinite(value) ? value : 0;
       };
+      let standaloneOrdering = null;
       const ensure = () => {
         // Capture only active glides before CSS order changes. Reading afterwards
         // includes the new layout delta and makes a rapid reversal jump one row.
@@ -1383,6 +1554,7 @@ window.__ModuleLoader__.load({
           if (document.querySelector('[data-row-key="workspace:"]') !== null) classifyBucket();
       const sessionRows = document.querySelectorAll('[data-row-key^="session:"]');
           if (document.querySelector('[data-row-key^="workspace:"]') === null && sessionRows.length > 0) {
+            standaloneOrdering?.reconcile(new Map(), [], []);
             modeTransition.reset();
             document.documentElement.setAttribute(FLAT_ATTRIBUTE, '');
             for (const el of document.querySelectorAll(`[${CLUSTER_HEADER_ATTRIBUTE}], [${CLUSTER_ERROR_ATTRIBUTE}]`)) {
@@ -1550,16 +1722,27 @@ window.__ModuleLoader__.load({
         // registry pin order only breaks ties (including newly pinned cold rows).
         const visiblePins = ownedGroups.flatMap(({ group }) =>
           [...group.querySelectorAll('[data-row-key^="session:"]')])
-          .filter((session) => session.querySelector(PIN_INDICATOR) !== null)
+          .filter((session) => session.querySelector(PIN_INDICATOR) !== null && !isArchivedSessionRow(session))
           .map((session) => (session.getAttribute('data-row-key') ?? '').slice('session:'.length))
           .sort((left, right) => activityOf(right) - activityOf(left)
             || (pinRanks.get(left) ?? -1) - (pinRanks.get(right) ?? -1));
-        const effectivePinRanks = new Map(visiblePins.map((id, index) => [id, index]));
+        const pinnedIds = new Set(visiblePins);
         const ordinaryRows = ownedGroups.flatMap(({ group }) =>
           [...group.querySelectorAll('[data-row-key^="session:"]')])
+          .filter((session) => !isArchivedSessionRow(session))
           .map(session => (session.getAttribute('data-row-key') ?? '').slice('session:'.length))
-          .filter(id => !effectivePinRanks.has(id) && state.isBlank?.(id) !== true)
+          .filter(id => !pinnedIds.has(id) && state.isBlank?.(id) !== true)
           .sort((left, right) => activityOf(right) - activityOf(left));
+        const standaloneRows = new Map();
+        for (const { group } of ownedGroups) {
+          for (const row of group.querySelectorAll('[data-row-key^="session:"]')) {
+            const id = (row.getAttribute('data-row-key') ?? '').slice('session:'.length);
+            if (id === '') continue;
+            standaloneRows.set(row, { id, pinned: pinnedIds.has(id) });
+          }
+        }
+        standaloneOrdering?.reconcile(standaloneRows, visiblePins, ordinaryRows);
+        const effectivePinRanks = new Map(visiblePins.map((id, index) => [id, index]));
         const ordinaryStart = Math.max(100, 3 + visiblePins.length);
         const ordinaryOrders = new Map(ordinaryRows.map((id, index) => [id, ordinaryStart + index]));
         const ranked = new Map(
@@ -1635,6 +1818,17 @@ window.__ModuleLoader__.load({
           row.setAttribute(PIN_ATTRIBUTE, next);
           for (const session of group.querySelectorAll('[data-row-key^="session:"]')) {
             const sessionId = (session.getAttribute('data-row-key') ?? '').slice('session:'.length);
+            if (isArchivedSessionRow(session)) {
+              session.removeAttribute(PIN_ATTRIBUTE);
+              let archivedNode = session;
+              for (let depth = 0; depth < 4 && archivedNode !== null; depth += 1) {
+                archivedNode.style.removeProperty('order');
+                const parent = archivedNode.parentElement;
+                if (parent === null || getComputedStyle(parent).display === 'flex') break;
+                archivedNode = parent;
+              }
+              continue;
+            }
             // CSS order reaches across receipt rooms once their wrappers are flattened.
             const pinIndex = effectivePinRanks.get(sessionId);
             const rank = rankOf(pinIndex);
@@ -1910,7 +2104,6 @@ window.__ModuleLoader__.load({
           if (text !== label) node.textContent = label;
         }
       };
-      ensure();
       let ensureFrame = 0;
       let markerDisposed = false;
       const sidebarMutationNode = (node) => {
@@ -1927,6 +2120,8 @@ window.__ModuleLoader__.load({
           if (!markerDisposed) ensure();
         });
       };
+      standaloneOrdering = createStandaloneOrdering(scheduleEnsure, state.clusterView);
+      ensure();
       const unsubscribeSessions = state.sessionList?.subscribe?.(() => {
         for (const [id, previous] of trackedSessionStates) {
           if ((state.isBlank?.(id) === true) !== previous.blank || activityOf(id) !== previous.activity) {
@@ -2053,6 +2248,8 @@ window.__ModuleLoader__.load({
       findCards(document.body);
       return () => {
         markerDisposed = true;
+        standaloneOrdering?.dispose();
+        standaloneOrdering = null;
         unsubscribeSessions?.();
         observer.disconnect();
         modeTransition.reset();
