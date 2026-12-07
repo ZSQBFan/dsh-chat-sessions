@@ -69,9 +69,9 @@
 
 ## 安装
 
-当前版本 **v0.2.2**：[GitHub Release](https://github.com/ZSQBFan/dsh-chat-sessions/releases/tag/v0.2.2)。
+当前版本 **v0.2.3**：[GitHub Release](https://github.com/ZSQBFan/dsh-chat-sessions/releases/tag/v0.2.3)。
 
-1. 从 Release 下载 `dsh-chat-sessions-0.2.2.tgz`（另附 SHA256 校验文件）。
+1. 从 Release 下载 `dsh-chat-sessions-0.2.3.tgz`（另附 SHA256 校验文件）。
 2. 在 DSH「插件 → 添加插件」中填写下载文件的绝对路径，安装并启用；按宿主提示重新加载或重启。
 
 `main` 分支用于后续开发，固定版本请使用对应 Release 的安装包。

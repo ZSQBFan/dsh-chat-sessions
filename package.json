@@ -1,6 +1,6 @@
 {
   "name": "dsh-chat-sessions",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "scripts": {
     "check": "node scripts/check.mjs",
