@@ -81,10 +81,11 @@ async function fixture(options = {}) {
     async flush() {},
     async stat(id) { return snapshots.find((entry) => entry.header.id === id); },
   };
-  let handler;
+  let route;
   const cleanups = [];
   const ctx = {
-    webServer: { register(route) { handler = route.handler; return () => {}; } },
+    webServer: { register(value) { route = value; return () => {}; } },
+    connection: Object.hasOwn(options, 'connection') ? options.connection : { requestRejection: () => undefined },
     sessionController,
     sessionPersistence: persistence,
     sessions: { get: (id) => live.get(id) },
@@ -99,13 +100,13 @@ async function fixture(options = {}) {
     },
   };
   apply(ctx, { root, seedFirstTurn: options.seedFirstTurn === true });
-  assert.equal(typeof handler, 'function');
+  assert.equal(typeof route.handler, 'function');
 
-  async function request(body) {
+  async function request(body, { pathname = '/create', method = 'POST', peer, remoteAddress = '127.0.0.1' } = {}) {
     const req = {
-      method: 'POST',
-      url: '/chat-sessions/create',
-      socket: { remoteAddress: '127.0.0.1' },
+      method,
+      url: `/chat-sessions${pathname}`,
+      socket: { remoteAddress },
       async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); },
     };
     return new Promise((resolve, reject) => {
@@ -113,11 +114,12 @@ async function fixture(options = {}) {
         writeHead(status) { this.status = status; },
         end(text) { resolve({ status: this.status, body: JSON.parse(text) }); },
       };
-      Promise.resolve(handler(req, res)).catch(reject);
+      Promise.resolve(route.handler(req, res, peer)).catch(reject);
     });
   }
 
   return {
+    auth: route.auth,
     root,
     calls,
     live,
@@ -129,6 +131,58 @@ async function fixture(options = {}) {
     close: async () => { for (const cleanup of cleanups.reverse()) cleanup?.(); await rm(root, { recursive: true, force: true }); },
   };
 }
+
+test('legacy host admission protects reads and writes before dispatch', async (t) => {
+  const connection = {
+    rejection: 401,
+    requestRejection(req) {
+      assert.match(req.url, /^\/chat-sessions\//);
+      return this.rejection;
+    },
+  };
+  const f = await fixture({ connection });
+  t.after(f.close);
+  const readConfig = () => f.request(undefined, { pathname: '/config', method: 'GET' });
+
+  assert.equal(f.auth, 'required');
+  assert.equal((await readConfig()).status, 401);
+  assert.equal((await f.request({})).status, 401);
+  assert.equal(f.calls.length, 0);
+
+  connection.rejection = 403;
+  assert.equal((await readConfig()).status, 403);
+  assert.equal((await f.request({})).status, 403);
+  assert.equal(f.calls.length, 0);
+
+  connection.rejection = undefined;
+  assert.equal((await readConfig()).body.root, f.root);
+  assert.equal((await f.request({})).status, 200);
+  assert.equal(f.calls.length, 1);
+});
+
+test('an admitted host peer is sufficient for local requests', async (t) => {
+  const f = await fixture({ connection: undefined });
+  t.after(f.close);
+  const peer = {};
+
+  assert.equal((await f.request({})).status, 503);
+  assert.equal((await f.request({}, { peer, remoteAddress: '192.0.2.10' })).status, 403);
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.request({}, { peer })).status, 200);
+});
+
+test('hosts exposing only admit must return a peer before dispatch', async (t) => {
+  let admission = { rejection: 401 };
+  const f = await fixture({ connection: { admit: () => admission } });
+  t.after(f.close);
+
+  assert.equal((await f.request({})).status, 401);
+  admission = {};
+  assert.equal((await f.request({})).status, 503);
+  assert.equal(f.calls.length, 0);
+  admission = { peer: {} };
+  assert.equal((await f.request({})).status, 200);
+});
 
 test('default create remains force-create; opt-in reuses the native blank standalone session', async () => {
   const f = await fixture();

@@ -38,6 +38,7 @@ export async function fixture() {
     },
     sessionController: { async list() { return { items: snapshots.map(s=>({sessionId:s.header.id,blank:!events.get(s.header.id)?.some(e=>e.type==='user/message'),running:false})) }; } },
     sessions: { get() {} }, logger: { warn() {}, info() {} },
+    connection: { requestRejection: () => undefined },
     webServer: { register(r) { handler=r.handler; return ()=>{}; } },
     effect(fn,label) { if(label) { boot=fn; return ()=>{}; } const cleanup=fn();cleanups.push(cleanup);return cleanup; },
   };

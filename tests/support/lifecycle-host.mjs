@@ -122,6 +122,7 @@ export async function createHost({ home, root, config = {} }) {
         return { sessionId: id };
       },
     },
+    connection: { requestRejection: () => undefined },
     webServer: { register(route) { handler = route.handler; return () => {}; } },
     logger: { info() {}, warn(message) { warnings.push(String(message)); } },
     get(name) {

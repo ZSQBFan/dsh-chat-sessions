@@ -38,7 +38,7 @@ import { LifecycleCoordinator } from './lifecycle/coordinator.js';
 export const name = 'chat-sessions';
 
 /** Services used by this stage; extend only when a stage actually calls them. */
-export const inject = ['webServer', 'sessions', 'sessionPersistence', 'sessionController', 'workspaceRegistry'];
+export const inject = ['webServer', 'connection', 'sessions', 'sessionPersistence', 'sessionController', 'workspaceRegistry'];
 
 /** Route prefix owned by this plugin. */
 const ROUTE_PREFIX = '/chat-sessions';
@@ -183,13 +183,22 @@ async function readJsonBody(req) {
   return value;
 }
 
-/** Reject callers that are not on this machine; the route is served before the Web auth gate. */
+/** Keep the plugin's HTTP routes local, even when the host also accepts remote clients. */
 function isLoopback(req) {
   const address = req.socket?.remoteAddress;
-  return address === undefined
-    || address === '127.0.0.1'
-    || address === '::1'
-    || address === '::ffff:127.0.0.1';
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+/** Host versions without route-level auth must admit the request before dispatch. */
+function requestRejection(ctx, req) {
+  try {
+    const connection = ctx.connection;
+    if (typeof connection?.requestRejection === 'function') return connection.requestRejection(req);
+    const admission = connection?.admit?.(req);
+    return admission?.rejection ?? (admission?.peer == null ? 503 : undefined);
+  } catch {
+    return 503;
+  }
 }
 
 /**
@@ -1149,9 +1158,17 @@ export function apply(ctx, config) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: ROUTE_PREFIX,
-    handler: async (req, res) => {
+    auth: 'required',
+    handler: async (req, res, peer) => {
       if (!isLoopback(req)) {
         answer(res, 403, { ok: false, error: 'loopback only' });
+        return;
+      }
+      // New hosts supply the admitted Peer. Older hosts call the handler directly.
+      const rejection = peer == null ? requestRejection(ctx, req) : undefined;
+      if (rejection !== undefined) {
+        const error = rejection === 401 ? 'unauthorized' : rejection === 403 ? 'forbidden' : 'authentication unavailable';
+        answer(res, rejection, { ok: false, error });
         return;
       }
       const url = new URL(req.url ?? '/', 'http://dsh.invalid');

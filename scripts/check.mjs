@@ -131,6 +131,7 @@ try {
 /** Host services this profile actually provides; `inject` must never name anything else. */
 const KNOWN_SERVICES = new Set([
   'agents',
+  'connection',
   'sessionController',
   'sessionPersistence',
   'sessionQuery',
