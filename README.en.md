@@ -65,13 +65,13 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 
 ## Requirements
 
-Requires DeepSeek Harness `>=0.2.0-rc.2 <0.3.0-0`; developed and tested against `0.2.2-rc.1`.
+Requires DeepSeek Harness `^0.3.0-rc.1`, with `0.3.0-rc.1` as the current development and test baseline. Users on DSH 0.2 can continue using v0.2.3.
 
 ## Installation
 
-Current version: **v0.2.3**, available from [GitHub Release](https://github.com/ZSQBFan/dsh-chat-sessions/releases/tag/v0.2.3).
+The current published version is **v0.2.3** for DSH 0.2, available from [GitHub Release](https://github.com/ZSQBFan/dsh-chat-sessions/releases/tag/v0.2.3). The DSH 0.3 compatibility changes on `main` remain unpublished and are recorded under [Unreleased](CHANGELOG.md#unreleased).
 
-1. Download `dsh-chat-sessions-0.2.3.tgz` from the Release (a SHA256 checksum file is included separately).
+1. Download `dsh-chat-sessions-0.2.3.tgz` from the Release for DSH 0.2 (a SHA256 checksum file is included separately).
 2. In DSH's plugin page, choose “Add plugin”, enter the downloaded file's absolute path, install, and enable it. Reload or restart as prompted by the host.
 
 The `main` branch is for continued development. For a fixed version, use the package attached to its Release.

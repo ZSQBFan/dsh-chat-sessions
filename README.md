@@ -65,13 +65,13 @@
 
 ## Requirements
 
-宿主要求：DeepSeek Harness `>=0.2.0-rc.2 <0.3.0-0`，开发与测试基线为 `0.2.2-rc.1`。
+宿主要求为 DeepSeek Harness `^0.3.0-rc.1`，当前开发与测试基线为 `0.3.0-rc.1`。使用 DSH 0.2 的用户可继续使用 v0.2.3。
 
 ## 安装
 
-当前版本 **v0.2.3**：[GitHub Release](https://github.com/ZSQBFan/dsh-chat-sessions/releases/tag/v0.2.3)。
+当前正式版本为 **v0.2.3**，适用于 DSH 0.2，可从 [GitHub Release](https://github.com/ZSQBFan/dsh-chat-sessions/releases/tag/v0.2.3) 获取。`main` 中的 DSH 0.3 适配尚未正式发布，变更记录在 [Unreleased](CHANGELOG.md#unreleased)。
 
-1. 从 Release 下载 `dsh-chat-sessions-0.2.3.tgz`（另附 SHA256 校验文件）。
+1. 从 Release 下载 `dsh-chat-sessions-0.2.3.tgz`（另附 SHA256 校验文件），用于 DSH 0.2。
 2. 在 DSH「插件 → 添加插件」中填写下载文件的绝对路径，安装并启用；按宿主提示重新加载或重启。
 
 `main` 分支用于后续开发，固定版本请使用对应 Release 的安装包。

@@ -35,13 +35,26 @@ try {
 function nativeFunction(name) {
   const start = nativeSource.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `native ${name} must exist`);
-  const end = nativeSource.indexOf('\n\t\t}', start);
-  return nativeSource.slice(start, end + 5);
+  // DSH 0.3 ships adjacent, minified declarations. Let V8 distinguish the
+  // function's closing brace from a block, object literal or template inside it.
+  for (let end = nativeSource.indexOf('}', start); end !== -1; end = nativeSource.indexOf('}', end + 1)) {
+    const candidate = nativeSource.slice(start, end + 1);
+    try {
+      new vm.Script(`(${candidate})`);
+      return candidate;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+  assert.fail(`incomplete native function ${name}`);
 }
+const projectionFunctions = [
+  'projectedString', 'selectSessionDirectory', 'owningGroupKey', 'currentRowSessionId',
+  'sessionVisible', 'buildGroup', 'groupByWorkspace', 'sectionMembers', 'sessionTitle',
+  'visiblePendingKind', 'runningChildCount', 'sessionNode', 'deriveGroups',
+];
 const native = vm.runInNewContext(`(() => {
-  ${['sessionVisible','buildGroup','groupByWorkspace','sectionMembers','sessionTitle','visiblePendingKind','runningChildCount','sessionNode','deriveGroups'].map(nativeFunction).join('\n')}
-  const mainSessionId = list => Object.values(list.byId).find(s => (s.retainedBy.mainView ?? 0) > 0)?.id;
-  const owningGroupKey = (workspaces, id) => workspaces.find(w => w.sessionIds.includes(id))?.workspaceId;
+  ${projectionFunctions.map(nativeFunction).join('\n')}
   return { deriveGroups, sessionVisible };
 })()`);
 function projectedGroups(api, list, workspace, filter) {
