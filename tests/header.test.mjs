@@ -727,6 +727,7 @@ test('manual cluster fold fades full rows for 100ms and glides peers for 200ms',
   const doc = f.dom.window.document;
   const group = doc.querySelector('#workspace');
   group.setAttribute('data-chat-sessions-group', '');
+  f.container.style.setProperty('--fold-theme-test', 'rgb(1, 2, 3)');
   const row = doc.createElement('div');
   row.setAttribute('data-row-key', 'session:motion');
   group.appendChild(row);
@@ -761,6 +762,8 @@ test('manual cluster fold fades full rows for 100ms and glides peers for 200ms',
   assert.equal(exit.element.style.position, 'absolute', 'the animated clone is positioned inside the fixed exit layer');
   const exitLayer = exit.element.closest('[data-chat-sessions-fold-exits]');
   assert.ok(exitLayer, 'the animated clone belongs to the fold exit layer');
+  assert.equal(exitLayer.parentElement, doc.documentElement, 'the fixed layer is outside a transformed body containing block');
+  assert.equal(exitLayer.style.getPropertyValue('--fold-theme-test'), 'rgb(1, 2, 3)', 'the root portal inherits the source list theme variables');
   assert.equal(exitLayer.style.position, 'fixed', 'fold exits stay anchored to the source viewport when bottom scroll clamping changes scrollTop');
   assert.equal(exitLayer.style.top, '0px', 'the exit layer uses the viewport as its coordinate origin');
   assert.equal(exitLayer.style.overflow, 'clip', 'the exit layer remains clipped to the source viewport');

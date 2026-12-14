@@ -30,13 +30,25 @@ function near(a,b){return Math.abs(a-b)<0.2;}
 function overlay(){return document.querySelector('[data-chat-sessions-fold-exits]');}
 window.runFoldCases=()=>{
  const results=[];
- for(const name of ['top','middle','partial','full']){
-  const scroll=setup(name);const before=rows.map(bounds);const styles=rows.map(rowStyle);const viewport=vp.getBoundingClientRect();
+ for(const name of ['top','middle','partial','full','transformed-body']){
+  if(name==='transformed-body')document.body.style.transform='translateY(-60px)';
+  let scroll=setup(name);
+  if(name==='transformed-body'){
+   const group=list.querySelector('[data-chat-sessions-group]');
+   for(let i=0;i<8;i++){const row=document.createElement('div');row.className='row';row.dataset.rowKey='session:extra'+i;row.textContent='Extra '+i;group.append(row)}
+   rows=[...group.querySelectorAll('[data-row-key^="session:"]')];
+   vp.scrollTop=vp.scrollHeight-vp.clientHeight;scroll=vp.scrollTop;
+  }
+  const before=rows.map(bounds);const styles=rows.map(rowStyle);const viewport=vp.getBoundingClientRect();
+  if(name==='transformed-body'){
+   const title=header.getBoundingClientRect();
+   assert(title.top<viewport.top&&title.bottom>viewport.top,'transformed-body: title must start partially clipped at the scroller edge');
+  }
   api.foldCluster(list,true,true);pause(0);
   const clamp=scroll-vp.scrollTop;const layer=overlay();
-  assert(layer?.children.length===3,name+': exit count');
-   const exitStyles=[...layer.children].map(rowStyle);
-   assert(exitStyles.every((style,i)=>style===styles[i]),name+': exit styles changed '+JSON.stringify({styles,exitStyles}));
+  assert(layer?.children.length===rows.length,name+': exit count');
+  const exitStyles=[...layer.children].map(rowStyle);
+  assert(exitStyles.every((style,i)=>style===styles[i]),name+': exit styles changed '+JSON.stringify({styles,exitStyles}));
   const rect=layer.getBoundingClientRect();
   assert(near(rect.top,viewport.top)&&near(rect.bottom,viewport.bottom),name+': exit layer does not match the source viewport '+JSON.stringify({top:rect.top,bottom:rect.bottom,expectedTop:viewport.top,expectedBottom:viewport.bottom}));
   const fades=[...layer.children].map(e=>e.getAnimations()[0]);
@@ -50,6 +62,7 @@ window.runFoldCases=()=>{
   assert(rows.every(e=>e.getAnimations()[0]?.effect.getTiming().duration===100),name+': entry timing');
   assert(entering.every(r=>r.bottom-r.top===34&&r.opacity>0&&r.opacity<1&&r.clipPath==='none'),name+': entry clipped '+JSON.stringify(entering));
   api.cancelClusterMotion(list);
+  if(name==='transformed-body')document.body.style.transform='';
   results.push({name,clamp,fade:Number(halfway[0].opacity.toFixed(3)),enter:Number(entering[0].opacity.toFixed(3))});
  }
  document.querySelector('#result').textContent=JSON.stringify(results,null,2);return results;

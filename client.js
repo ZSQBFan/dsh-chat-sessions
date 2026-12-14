@@ -1170,7 +1170,17 @@ window.__ModuleLoader__.load({
           Object.assign(overlay.style, { position: 'fixed', left: `${viewport.left}px`, top: `${viewport.top}px`,
             width: `${viewport.width}px`, height: `${viewport.height}px`, contain: 'strict', pointerEvents: 'none',
             overflow: 'clip', zIndex: '5' });
-          document.body.appendChild(overlay);
+          // A transform on body makes it the fixed-position containing block. Portal to
+          // the root instead so viewport coordinates remain viewport coordinates.
+          const inherited = getComputedStyle(container);
+          for (let i = 0; i < inherited.length; i++) {
+            const property = inherited.item(i);
+            if (property.startsWith('--')) overlay.style.setProperty(property, inherited.getPropertyValue(property));
+          }
+          overlay.style.font = inherited.font;
+          overlay.style.color = inherited.color;
+          overlay.style.direction = inherited.direction;
+          document.documentElement.appendChild(overlay);
           motion.overlay = overlay;
         }
         const clone = element.cloneNode(true);
