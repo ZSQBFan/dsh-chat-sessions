@@ -34,6 +34,7 @@ import { isSessionDirName, sessionDirPath } from './gc.js';
 import { PROCESS_STATE, canonicalPath, isSubagentHeader } from './lifecycle/model.js';
 import { LedgerStore, effectiveDshHome } from './lifecycle/store.js';
 import { LifecycleCoordinator } from './lifecycle/coordinator.js';
+import { workspacePathOf } from './lifecycle/host-adapter.js';
 
 export const name = 'chat-sessions';
 
@@ -496,7 +497,8 @@ export function apply(ctx, config) {
       if (live?.status === 'running' || live?.status === 'busy') continue;
       const workspace = ctx.workspaceRegistry.list().find((entry) =>
         entry.sessionIds.includes(sessionId)
-        && (entry.path === cwd || resolveSafe(entry.path) === resolveSafe(cwd)));
+        && (workspacePathOf(ctx.workspaceRegistry, entry) === cwd
+          || resolveSafe(workspacePathOf(ctx.workspaceRegistry, entry)) === resolveSafe(cwd)));
       if (ownershipOf(config) === OWNERSHIP_WORKSPACE && workspace === undefined) continue;
       return { sessionId, cwd, workspaceId: workspace?.id };
     }
@@ -625,13 +627,15 @@ export function apply(ctx, config) {
     const workspace = workspaceId !== ''
       ? workspaces.find((entry) => entry.id === workspaceId)
       : rawPath !== ''
-        ? workspaces.find((entry) => entry.path === rawPath) ?? workspaces.find((entry) => entry.path === resolveSafe(rawPath))
+        ? workspaces.find((entry) => workspacePathOf(ctx.workspaceRegistry, entry) === rawPath)
+          ?? workspaces.find((entry) => workspacePathOf(ctx.workspaceRegistry, entry) === resolveSafe(rawPath))
         : undefined;
     if (workspace === undefined) {
       const directory = rawPath !== '' ? resolveSafe(rawPath) : '';
       if (directory === '') return [];
-      const owners = workspaces.filter((entry) => directory.startsWith(`${entry.path}/`));
-      const deepest = owners.sort((a, b) => b.path.length - a.path.length)[0];
+      const owners = workspaces.map((entry) => ({entry, path: workspacePathOf(ctx.workspaceRegistry, entry)}))
+        .filter(({path}) => path !== '' && directory.startsWith(`${path}/`));
+      const deepest = owners.sort((a, b) => b.path.length - a.path.length)[0]?.entry;
       return deepest === undefined ? [] : [...deepest.sessionIds];
     }
     return [...workspace.sessionIds];
@@ -646,7 +650,7 @@ export function apply(ctx, config) {
   /** The receipt workspace sitting on one directory, when there is one. */
   function workspaceOf(directory) {
     for (const entity of ctx.workspaceRegistry.list()) {
-      if (entity.path === directory) return entity;
+      if (workspacePathOf(ctx.workspaceRegistry, entity) === directory) return entity;
     }
     return undefined;
   }
@@ -763,7 +767,8 @@ export function apply(ctx, config) {
     const title = untitledWorkspaceTitle(config);
     const roots = await knownSessionsRoots();
     for (const workspace of ctx.workspaceRegistry.list()) {
-      if (!underSessionsRoot(workspace.path, roots)) continue;
+      const directory = workspacePathOf(ctx.workspaceRegistry, workspace);
+      if (!underSessionsRoot(directory, roots)) continue;
       // 只有账本里明确归本插件管的房间才允许改标题/删登记。路径形状不是所有权证据：
       // 用户自己放在 root/.sessions 下的普通工作区必须原样保留（验收 F07 / R08 / R14）。
       if (managedWorkspaceIds !== null && !managedWorkspaceIds.has(workspace.id)) {
@@ -782,7 +787,7 @@ export function apply(ctx, config) {
       // Nobody references it. A directory that still exists may be picked by a later session, so
       // only a receipt whose cwd the boot reclaim already removed is dropped.
       try {
-        await stat(workspace.path);
+        await stat(directory);
         continue;
       } catch {
         // Directory is gone: fall through to the cleanup.
@@ -1032,6 +1037,7 @@ export function apply(ctx, config) {
     const recency = (sessionId) =>
       summaries.get(sessionId)?.updatedAt ?? logs.get(sessionId)?.lastTime ?? 0;
     const workspaces = ctx.workspaceRegistry.list().map((workspace) => {
+      const workspaceDirectory = workspacePathOf(ctx.workspaceRegistry, workspace);
       const sessionIds = [...workspace.sessionIds];
       const indexes = sessionIds
         .map((sessionId) => pinOrder.get(sessionId))
@@ -1042,13 +1048,13 @@ export function apply(ctx, config) {
       const nestedUnder = ctx.workspaceRegistry
         .list()
         .filter((other) => other.id !== workspace.id)
-        .map((other) => other.path)
-        .filter((path) => path !== '' && workspace.path.startsWith(`${path}/`))
+        .map((other) => workspacePathOf(ctx.workspaceRegistry, other))
+        .filter((path) => path !== '' && workspaceDirectory.startsWith(`${path}/`))
         .sort((left, right) => right.length - left.length)[0] ?? null;
       return {
         id: workspace.id,
         title: workspace.title,
-        path: workspace.path,
+        path: workspaceDirectory,
         nestedUnder,
         sessionIds,
         pinned: indexes.length > 0,
@@ -1258,7 +1264,7 @@ export function apply(ctx, config) {
             answer(res, 400, { ok: false, error: `path is not a directory: ${resolved}` });
             return;
           }
-          const existing = ctx.workspaceRegistry.list().find((workspace) => workspace.path === resolved);
+          const existing = ctx.workspaceRegistry.list().find((workspace) => workspacePathOf(ctx.workspaceRegistry, workspace) === resolved);
           if (existing !== undefined) {
             answer(res, 200, { ok: true, created: false, workspaceId: existing.id, path: resolved, title: existing.title });
             return;
@@ -1335,8 +1341,8 @@ export function apply(ctx, config) {
           const workspaces = ctx.workspaceRegistry.list();
           const target = byId !== ''
             ? workspaces.find((workspace) => workspace.id === byId)
-            : workspaces.find((workspace) => workspace.path === byPath)
-              ?? workspaces.find((workspace) => workspace.path === resolveSafe(byPath));
+            : workspaces.find((workspace) => workspacePathOf(ctx.workspaceRegistry, workspace) === byPath)
+              ?? workspaces.find((workspace) => workspacePathOf(ctx.workspaceRegistry, workspace) === resolveSafe(byPath));
           if (target === undefined) {
             answer(res, 404, { ok: false, error: `no workspace for ${byId !== '' ? byId : byPath}` });
             return;
@@ -1346,7 +1352,7 @@ export function apply(ctx, config) {
             ok: true,
             deleted: removed === true,
             workspaceId: target.id,
-            path: target.path,
+            path: workspacePathOf(ctx.workspaceRegistry, target),
             title: target.title,
             orphans: await orphanCount(),
           });

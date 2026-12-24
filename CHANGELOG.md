@@ -1,6 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.5] — 2026-12-24
+
+### 兼容性
+
+- 支持 DSH `0.4.0-alpha.1`：宿主端从 Workspace 的默认 Environment 读取主目录，保留 DSH 0.3 的 `Workspace.path` 兼容；客户端仍使用 v0.4 保留的 `WorkspaceView.path`。
+- 将 `engines.dsh` 扩展为 `^0.3.0-rc.1 || ^0.4.0-alpha.1`，并同步更新开发基线说明。
 
 ## [0.2.4] — 2026-12-14
 

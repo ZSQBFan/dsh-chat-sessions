@@ -58,6 +58,24 @@ function service(ctx, name) {
   }
 }
 
+/**
+ * Return a Workspace's primary directory across the 0.3 and 0.4 host APIs.
+ * DSH 0.4 moved the directory from Workspace.path into its default Environment.
+ */
+export function workspacePathOf(registry, workspace) {
+  const environmentId = workspace?.defaultEnvironmentId;
+  if (typeof environmentId === 'string'
+    && typeof registry?.environments?.mainDirectory === 'function') {
+    try {
+      const directory = registry.environments.mainDirectory(environmentId);
+      if (typeof directory === 'string') return directory;
+    } catch {
+      // Fall through to older host fields; callers can treat an empty path as unavailable.
+    }
+  }
+  return workspace?.path ?? workspace?.canonicalPath ?? '';
+}
+
 /** 读取插件行的模块名（不同版本字段名略有差异）。 */
 function moduleNameOf(row) {
   return row?.moduleName ?? row?.name ?? row?.meta?.name ?? '';
@@ -153,7 +171,7 @@ export async function readRegistry(ctx) {
       const sessionIds = Array.isArray(entity?.sessionIds) ? [...entity.sessionIds] : [];
       workspaces.push({
         id: entity?.id ?? '',
-        path: entity?.path ?? entity?.canonicalPath ?? '',
+        path: workspacePathOf(registry, entity),
         title: entity?.title ?? '',
         sessionIds,
       });

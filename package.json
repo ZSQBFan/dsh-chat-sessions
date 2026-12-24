@@ -1,6 +1,6 @@
 {
   "name": "dsh-chat-sessions",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "type": "module",
   "scripts": {
     "check": "node scripts/check.mjs",
@@ -30,7 +30,7 @@
     "url": "https://github.com/zsqbfan/dsh-chat-sessions/issues"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.3.0-rc.1 || ^0.4.0-alpha.1"
   },
   "exports": {
     ".": "./index.js",
