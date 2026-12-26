@@ -869,6 +869,29 @@ test('cluster fold honours reduced motion', () => {
   f.dom.window.close();
 });
 
+test('only flattened session rows inherit the native hover anchor from their boxless wrapper', (t) => {
+  const f = fixture();
+  t.after(() => f.dom.window.close());
+  const doc = f.dom.window.document;
+  const style = doc.createElement('style');
+  style.textContent = f.api.ungroupedCss();
+  doc.head.appendChild(style);
+  const group = doc.querySelector('#workspace');
+  const wrapper = doc.createElement('span');
+  wrapper.style.cssText = 'display:contents;anchor-name:--dsh-hover-card-test';
+  const row = doc.createElement('div');
+  row.dataset.rowKey = 'session:preview';
+  wrapper.append(row);
+  group.append(wrapper);
+  const anchor = () => f.dom.window.getComputedStyle(row).getPropertyValue('anchor-name');
+  const native = anchor();
+  group.setAttribute('data-chat-sessions-flat', '');
+  // jsdom exposes the cascade but does not calculate CSS anchor geometry.
+  assert.ok(['inherit', '--dsh-hover-card-test'].includes(anchor()), 'the visible row must supply the missing anchor box');
+  doc.documentElement.removeAttribute(f.api.FLATTEN_ATTRIBUTE);
+  assert.equal(anchor(), native, 'native tree mode leaves the anchor on the wrapper');
+});
+
 test('blank session hover preview anchors without a copy label and follows reused cards', async () => {
   let resized;
   let disconnected = false;

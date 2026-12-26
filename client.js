@@ -683,8 +683,9 @@ window.__ModuleLoader__.load({
         `${gate} [${FLAT_GROUP_ATTRIBUTE}]{display:contents!important}`,
         `${gate} [${FLAT_GROUP_ATTRIBUTE}]>div:not([data-row-key]){display:contents!important}`,
         // Native groupSection > * + * supplies 2px on the HoverCard wrapper. A contents
-        // wrapper has no margin box, so restore that spacing on the promoted session row.
-        `${gate} [${FLAT_GROUP_ATTRIBUTE}] [data-row-key^="session:"]{margin-top:2px!important}`,
+        // wrapper has no margin or anchor box. Give the promoted row its spacing and
+        // the wrapper's live anchor name so compact cards keep native edge fallbacks.
+        `${gate} [${FLAT_GROUP_ATTRIBUTE}] [data-row-key^="session:"]{margin-top:2px!important;anchor-name:inherit}`,
         `${gate} [${GROUP_ATTRIBUTE}] [data-row-key^="session:"]{flex:0 0 auto!important;order:100}`,
         `${gate} [data-row-key^="session:"][${STANDALONE_DROP_ATTRIBUTE}]{position:relative!important}`,
         `${gate} [data-row-key^="session:"][${STANDALONE_DROP_ATTRIBUTE}]::after{content:"";position:absolute;z-index:2;left:0;right:0;height:2px;background:var(--dsw-alias-state-business-primary);pointer-events:none}`,
